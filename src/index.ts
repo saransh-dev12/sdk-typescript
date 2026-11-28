@@ -78,7 +78,7 @@ export interface WaitOptions {
   timeoutMs?: number;
 }
 
-/** Bounds for a paged walk; each is a positive integer. */
+/** Bounds for a paged walk; each is a positive safe integer, or the call throws `TypeError` before its first request. */
 export interface PaginationOptions {
   /** Pages to request before `urn:proofline:sdk:pagination-limit`. Defaults to 100. */
   maxPages?: number;

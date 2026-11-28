@@ -1638,8 +1638,17 @@ test("a pull request's review history is walked in server order on one path, fil
   const client = new ProoflineClient({ baseUrl: fixture.baseUrl, token });
   const parameters = {
     path: { org_id: orgId, repository: "repo", pull_request_number: 42 },
-    query: { status: "COMPLETED", cursor: "start" },
+    query: {
+      status: "COMPLETED",
+      environment: "00000000-0000-7000-8000-000000000006",
+      author: "mine",
+      findings: "present",
+      limit: 2,
+      cursor: "start",
+    },
   };
+  const filters = { ...parameters.query };
+  delete filters.cursor;
   const ids = [];
   for await (const review of client.iterPullRequestReviews(parameters)) {
     ids.push(review.id);
@@ -1649,6 +1658,10 @@ test("a pull request's review history is walked in server order on one path, fil
       parameters.path.repository = "other-repo";
       parameters.path.pull_request_number = 99;
       parameters.query.status = "FAILED";
+      parameters.query.environment = "00000000-0000-7000-8000-000000000007";
+      parameters.query.author = "someone-else";
+      parameters.query.findings = "none";
+      parameters.query.limit = 50;
     }
   }
   assert.deepEqual(ids, ["run-5", "run-4", "run-3", "run-2", "run-1"]);
@@ -1658,7 +1671,8 @@ test("a pull request's review history is walked in server order on one path, fil
     assert.equal(call.method, "GET");
     assert.equal(call.authorization, `Bearer ${token}`);
     assert.equal(url.pathname, pullRequestReviewsPath);
-    assert.equal(url.searchParams.get("status"), "COMPLETED");
+    for (const [name, value] of Object.entries(filters))
+      assert.equal(url.searchParams.get(name), String(value), name);
   }
   assert.deepEqual(
     fixture.calls.map((call) =>
@@ -1798,6 +1812,14 @@ test("review pagination honors page and item bounds exactly and refuses invalid 
     p3: reviewPage(["e", "f"], null),
   });
   const client = new ProoflineClient({ baseUrl: fixture.baseUrl, token });
+  // Count fetches where the client starts them, so a request still in flight
+  // when an assertion runs cannot hide.
+  const realFetch = globalThis.fetch;
+  let fetches = 0;
+  t.mock.method(globalThis, "fetch", (...args) => {
+    fetches += 1;
+    return realFetch(...args);
+  });
   const parameters = {
     path: { org_id: orgId, repository: "repo", pull_request_number: 42 },
   };
@@ -1835,7 +1857,7 @@ test("review pagination honors page and item bounds exactly and refuses invalid 
     ["a", "b", "c"],
     "maxItems yields exactly that many",
   );
-  const afterBounds = fixture.calls.length;
+  const afterBounds = fetches;
   for (const options of [
     { maxPages: 0 },
     { maxPages: -1 },
@@ -1847,7 +1869,7 @@ test("review pagination honors page and item bounds exactly and refuses invalid 
   ]) {
     await assert.rejects(ids(options), TypeError, JSON.stringify(options));
   }
-  assert.equal(fixture.calls.length, afterBounds, "no request is sent");
+  assert.equal(fetches, afterBounds, "no request is started");
 });
 
 test("a pull request's review history is fetched lazily", async (t) => {

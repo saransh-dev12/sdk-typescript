@@ -75,7 +75,7 @@ Send 1 to 50 LCOV, Cobertura XML, JaCoCo XML, or Go cover reports in a JSON body
 
 ## Paging through reviews
 
-`listReviews` and `listPullRequestReviews` return one page at a time. `iterReviews` follows the cursors over an organization's reviews, which lists the latest run of each pull request. `iterPullRequestReviews` does the same for the history of one pull request, so every run of that pull request is yielded in the server's order.
+`listReviews` and `listPullRequestReviews` return one page at a time. `iterReviews` follows the cursors over an organization's reviews, which lists the latest run of each pull request. `iterPullRequestReviews` does the same for the history of one pull request, so every run of that pull request is yielded in the server's order. Pass filters such as `query.status` to yield only the matching runs.
 
 ```typescript
 for await (const review of client.iterPullRequestReviews({
@@ -84,7 +84,6 @@ for await (const review of client.iterPullRequestReviews({
     repository: "repo",
     pull_request_number: 42,
   },
-  query: { status: "COMPLETED" },
 })) {
   console.log(review.id, review.status);
 }
@@ -92,7 +91,7 @@ for await (const review of client.iterPullRequestReviews({
 
 Both iterators take the same typed parameters as the page methods, and fetch a page only when the loop asks for it, so a `break` sends no further request. Every page is requested with the first call's path and query, even if the caller changes those objects while iterating. Set `query.cursor` to resume a walk; continuation cursors are opaque and passed back unchanged.
 
-The default bounds are 100 pages and 10,000 items; pass `{ maxPages, maxItems }` with positive integers to change them. Running past a bound while the collection continues throws `ProoflineError` with type `urn:proofline:sdk:pagination-limit`, so a partial list never looks complete. A page whose collection metadata is malformed, that is marked truncated without a cursor, or whose cursor repeats one already used, including the starting cursor, throws `urn:proofline:sdk:invalid-response`.
+The default bounds are 100 pages and 10,000 items; pass `{ maxPages, maxItems }` with positive safe integers (at most 2^53 − 1) to change them; any other value throws `TypeError` before the first request. Running past a bound while the collection continues throws `ProoflineError` with type `urn:proofline:sdk:pagination-limit`, so a partial list never looks complete. A page whose collection metadata is malformed, that is marked truncated without a cursor, or whose cursor repeats one already used, including the starting cursor, throws `urn:proofline:sdk:invalid-response`.
 
 ## Review exports
 
