@@ -81,7 +81,7 @@ Send 1 to 50 LCOV, Cobertura XML, JaCoCo XML, or Go cover reports in a JSON body
 for await (const review of client.iterPullRequestReviews({
   path: {
     org_id: process.env.PROOFLINE_ORGANIZATION_ID!,
-    repository: "owner/repo",
+    repository: "repo",
     pull_request_number: 42,
   },
   query: { status: "COMPLETED" },
@@ -92,7 +92,7 @@ for await (const review of client.iterPullRequestReviews({
 
 Both iterators take the same typed parameters as the page methods, and fetch a page only when the loop asks for it, so a `break` sends no further request. Every page is requested with the first call's path and query, even if the caller changes those objects while iterating. Set `query.cursor` to resume a walk; continuation cursors are opaque and passed back unchanged.
 
-The default bounds are 100 pages and 10,000 items; pass `{ maxPages, maxItems }` with positive integers to change them. Running past a bound while the collection continues throws `ProoflineError` with type `urn:proofline:sdk:pagination-limit`, so a partial list never looks complete. A page that is malformed, that is marked truncated without a cursor, or whose cursor repeats one already used, including the starting cursor, throws `urn:proofline:sdk:invalid-response`.
+The default bounds are 100 pages and 10,000 items; pass `{ maxPages, maxItems }` with positive integers to change them. Running past a bound while the collection continues throws `ProoflineError` with type `urn:proofline:sdk:pagination-limit`, so a partial list never looks complete. A page whose collection metadata is malformed, that is marked truncated without a cursor, or whose cursor repeats one already used, including the starting cursor, throws `urn:proofline:sdk:invalid-response`.
 
 ## Review exports
 

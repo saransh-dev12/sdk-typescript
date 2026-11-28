@@ -1614,7 +1614,7 @@ function pagesServer(t, pages) {
   return server(t, (request, response) => {
     const cursor =
       new URL(request.url, "http://127.0.0.1").searchParams.get("cursor") ?? "";
-    const page = pages[cursor];
+    const page = Object.hasOwn(pages, cursor) ? pages[cursor] : undefined;
     if (page === undefined)
       return json(response, 404, {
         type: "about:blank",
@@ -1625,7 +1625,7 @@ function pagesServer(t, pages) {
   });
 }
 
-const pullRequestReviewsPath = `/api/v1/organizations/${orgId}/reviews/pr/owner%2Frepo/42`;
+const pullRequestReviewsPath = `/api/v1/organizations/${orgId}/reviews/pr/repo/42`;
 const sdkError = (type) => (error) =>
   error instanceof ProoflineError && error.type === type;
 
@@ -1637,7 +1637,7 @@ test("a pull request's review history is walked in server order on one path, fil
   });
   const client = new ProoflineClient({ baseUrl: fixture.baseUrl, token });
   const parameters = {
-    path: { org_id: orgId, repository: "owner/repo", pull_request_number: 42 },
+    path: { org_id: orgId, repository: "repo", pull_request_number: 42 },
     query: { status: "COMPLETED", cursor: "start" },
   };
   const ids = [];
@@ -1645,7 +1645,8 @@ test("a pull request's review history is walked in server order on one path, fil
     ids.push(review.id);
     if (ids.length === 1) {
       // The caller's objects can change while a page is yielded.
-      parameters.path.repository = "other/repo";
+      parameters.path.org_id = "00000000-0000-7000-8000-000000000099";
+      parameters.path.repository = "other-repo";
       parameters.path.pull_request_number = 99;
       parameters.query.status = "FAILED";
     }
@@ -1676,7 +1677,7 @@ test("a pull request's review history starts without a cursor and needs no query
     client.iterPullRequestReviews({
       path: {
         org_id: orgId,
-        repository: "owner/repo",
+        repository: "repo",
         pull_request_number: 42,
       },
     }),
@@ -1694,7 +1695,7 @@ test("a pull request's review history starts without a cursor and needs no query
 
 test("review pagination refuses cycles, a return to the starting cursor, and malformed pages", async (t) => {
   const parameters = {
-    path: { org_id: orgId, repository: "owner/repo", pull_request_number: 42 },
+    path: { org_id: orgId, repository: "repo", pull_request_number: 42 },
   };
   const walks = [
     {
@@ -1798,7 +1799,7 @@ test("review pagination honors page and item bounds exactly and refuses invalid 
   });
   const client = new ProoflineClient({ baseUrl: fixture.baseUrl, token });
   const parameters = {
-    path: { org_id: orgId, repository: "owner/repo", pull_request_number: 42 },
+    path: { org_id: orgId, repository: "repo", pull_request_number: 42 },
   };
   const ids = async (options) =>
     (
@@ -1855,27 +1856,31 @@ test("a pull request's review history is fetched lazily", async (t) => {
     p2: reviewPage(["c"], null),
   });
   const client = new ProoflineClient({ baseUrl: fixture.baseUrl, token });
+  // Count fetches where the client starts them: the server may not have seen a
+  // request that is still in flight when an assertion runs.
+  const realFetch = globalThis.fetch;
+  let fetches = 0;
+  t.mock.method(globalThis, "fetch", (...args) => {
+    fetches += 1;
+    return realFetch(...args);
+  });
   const parameters = {
-    path: { org_id: orgId, repository: "owner/repo", pull_request_number: 42 },
+    path: { org_id: orgId, repository: "repo", pull_request_number: 42 },
   };
   const unstarted = client.iterPullRequestReviews(parameters);
-  assert.equal(fixture.calls.length, 0, "creating the iterator sends nothing");
+  assert.equal(fetches, 0, "creating the iterator sends nothing");
   await unstarted.return();
-  assert.equal(fixture.calls.length, 0);
+  assert.equal(fetches, 0);
   for await (const review of client.iterPullRequestReviews(parameters)) {
     assert.equal(review.id, "a");
     break;
   }
-  assert.equal(
-    fixture.calls.length,
-    1,
-    "breaking early requests no further page",
-  );
+  assert.equal(fetches, 1, "breaking early requests no further page");
   for await (const review of client.iterPullRequestReviews(parameters)) {
     if (review.id === "b") break;
   }
   assert.equal(
-    fixture.calls.length,
+    fetches,
     2,
     "stopping on a page's last item does not prefetch the next page",
   );
